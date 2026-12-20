@@ -4032,27 +4032,18 @@ function renderCareHome(msg){
       <div class="mneed"><span class="${m.f ? 'ok' : ''}">🍎</span><span class="${m.c ? 'ok' : ''}">🛁</span><span class="${m.p ? 'ok' : ''}">⚽</span></div>
       <div class="mfav">💕 ${fav.e}</div></button>`;
   }).join('');
-  const allBtn = (kind, e, label, list) => `<button class="cact" data-all="${kind}" ${list.length ? '' : 'disabled'}>${e}<span>${label}</span><small>${list.length ? list.length : '✅'}</small></button>`;
   screen.innerHTML = `<div class="mode">
     <div class="mbox mchead">
       <div><div class="eyebrow">Mini Care</div><h2 class="mh">🐾 Your minis</h2>
         <p class="mtext">${k.need.length ? `${k.need.length} mini${k.need.length === 1 ? '' : 's'} need${k.need.length === 1 ? 's' : ''} you!` : k.g.length ? 'Your minis have gifts!' : 'All your minis are happy!'}</p></div>
       <button class="cswap" id="toYard">🏡 Mini Yard</button>
     </div>
-    <div class="mbox careacts mcall">
-      ${allBtn('feed', '🍎', 'Feed all', k.f)}${allBtn('bath', '🛁', 'Wash all', k.c)}${allBtn('play', '⚽', 'Play all', k.p)}
-      <button class="cact gift" data-all="gift" ${k.g.length ? '' : 'disabled'}>🎁<span>Gifts</span><small>${k.g.length}</small></button>
-    </div>
-    <div class="shopmsg" id="careMsg" aria-live="polite">${msg || 'Tap a mini to visit it.'}</div>
+    <div class="shopmsg" id="careMsg" aria-live="polite">${msg || (k.g.length ? 'Tap a 🎁 mini to open its gift!' : 'Tap a mini to take care of it.')}</div>
     <div class="petgrid mcgrid">${tiles}</div>
   </div>`;
   $('#toYard').onclick = () => openYard();
   screen.querySelectorAll('[data-mini]').forEach(b => b.onclick = () => { if (!mode.busy) renderRoom(b.dataset.mini); });
-  screen.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
-    if (mode.busy) return;
-    if (b.dataset.all === 'gift') return takeAllGifts();
-    groupCare(b.dataset.all);
-  });
+  /* Dec 20 (Jonathan): "patrick will want to play with each one separately", so no Feed all, Wash all, Play all or open-all-gifts buttons. */
 }
 const careMsg = t => { const m = $('#careMsg'); if (m) m.textContent = t; };
 const careSay = t => { const s = $('#csay'); if (s) s.textContent = t; };
