@@ -294,6 +294,18 @@ h2.sec{font-family:var(--display);font-weight:400;color:var(--gold);font-size:24
   .big{min-height:76px}
 }
 @media (max-height:620px) and (min-width:701px){ .key{min-height:42px} .big{min-height:70px} }
+/* Chapter fights and the trail: the bottom panel keeps one height (the number pad's), so the picture above never grows or shrinks between rolling, answering and walking. */
+@media (min-width:701px){
+  .battle>.panel{--keyh:clamp(46px,7.4vh,64px);height:calc(4*var(--keyh) + 48px);overflow:hidden}
+  .battle>.panel .key{min-height:var(--keyh);height:var(--keyh)}
+  .battle>.panel>.left{max-height:100%;overflow-y:auto;scrollbar-width:thin}
+  /* Big helper dot pictures (more than 5 rows) sit in two columns so they fit the steady panel. */
+  .battle>.panel .dots:has(.r:nth-child(6)){display:grid;grid-template-rows:repeat(5,auto);grid-auto-flow:column;column-gap:18px}
+  .battle>.panel .dots:has(.r:nth-child(6)){row-gap:3px;padding:6px 10px}
+  .battle>.panel .dots:has(.r:nth-child(6)) .r b{font-size:14px;line-height:1}
+  .battle>.panel .dots:has(.r:nth-child(6)) .r i{width:11px;height:11px}
+}
+@media (max-height:620px) and (min-width:701px){ .battle>.panel{--keyh:42px} }
 /* ---- new activities (Dec 12) ---- */
 .acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .act{border:0;border-radius:18px;background:var(--parch);box-shadow:0 5px 0 #0c1035;padding:12px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;position:relative;transition:transform .15s}

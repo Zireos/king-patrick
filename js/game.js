@@ -2633,7 +2633,7 @@ function probHTML(n, ans, bonus=0){
 }
 const dmgBonus = () => { const p = runPet(); return p && p.type === 'dmg' ? petAmt(p) : 0; };
 const padHTML = () => `<div class="pad" id="pad">
-    ${[1,2,3,4,5,6,7,8,9].map(k => `<button class="key" data-k="${k}">${k}</button>`).join('')}
+    ${[7,8,9,4,5,6,1,2,3].map(k => `<button class="key" data-k="${k}">${k}</button>`).join('')}
     <button class="key back" data-k="back" aria-label="Erase">${ICON.back}</button>
     <button class="key" data-k="0">0</button>
     <button class="key go" data-k="go">${ICON.sword}GO!</button>
