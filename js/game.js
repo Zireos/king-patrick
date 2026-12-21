@@ -3321,35 +3321,25 @@ function openFame(){
     ['🐉','Dragon escapes', S.chase.wins || 0],
     ['📜','Rare minis from quests', S.quests || 0],
   ];
-  const races = Object.keys(S.races).map(Number).filter(t => S.races[t] > 0).sort((a,b) => a - b);
+  const rb = raceBest();
   choice(`<div class="art" style="width:90px;height:90px;font-size:70px;align-items:center">🏆</div><h2>Hall of Fame</h2>
     <div class="streakbig">🔥 ${S.bestStreak || 0}<small>best streak</small></div>
     <p>Right now: ${S.streak || 0} in a row</p>
     <ul class="tricky fame">${rows.map(([e,n,v]) => `<li><span class="fn">${e} ${n}</span><b>${v}</b></li>`).join('')}</ul>
-    ${races.length ? `<h3 class="fh">👻 Best race times</h3><ul class="tricky fame">${races.map(t => `<li><span class="fn">×${t}</span><b>${secs(S.races[t])} seconds</b></li>`).join('')}</ul>` : ''}`,
+    ${rb ? `<h3 class="fh">👻 Best race time</h3><ul class="tricky fame"><li><span class="fn">Ghost Race</span><b>${secs(rb)} seconds</b></li></ul>` : ''}`,
     [{ label:'OK', value:1 }]);
 }
 
-/* ---------------- times-table picker (race and chase) ---------------- */
-function pickTable(kind){
-  const title = kind === 'race' ? '👻 Ghost Race' : '🐉 Dragon Chase';
-  const sub = kind === 'race' ? 'Get 10 right as fast as you can. Your best time becomes a ghost to race!' : 'A baby dragon wants to play tag! Get answers right to run to the castle.';
-  openModal(`<div class="eyebrow">${title}</div><h2>Pick a times table</h2><p>${sub}</p>
-    <div class="tables">${[1,2,3,4,5,6,7,8,9,10].map(t => `<button class="tb" data-t="${t}">×${t}${kind === 'race' && S.races[t] ? `<small>${secs(S.races[t])} s</small>` : ''}</button>`).join('')}</div>
-    <div class="btns"><button class="btn alt" id="tbX">Not now</button></div>`, m => {
-    m.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { closeModal(); kind === 'race' ? startRace(+b.dataset.t) : startChase(+b.dataset.t); });
-    $('#tbX').onclick = closeModal;
-  });
-}
 /* Dec 15: Jonathan's painted ghost King Patrick races as the ghost. Same box as the king token, facing right like the race. */
 const GHOST_PIC = ["images/race-1.webp", 43.02, 10.0, 102.06, 211.83];
 const ghostArt = () => `<svg viewBox="0 0 220 240" aria-hidden="true" class="ghostpic"><image href="${GHOST_PIC[0]}" x="${GHOST_PIC[1]}" y="${GHOST_PIC[2]}" width="${GHOST_PIC[3]}" height="${GHOST_PIC[4]}"/></svg>`;
 const kingTok = () => `<svg viewBox="0 0 220 240" aria-hidden="true">${kingSVG(bestWeapon()).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
 function placeTok(id, pos, steps){ const el = $('#' + id); if (el) el.style.left = `calc((100% - 120px) * ${Math.max(0, Math.min(1, pos / steps))})`; }
+/* No t (Dragon Chase, Dec 21): both numbers random from 1-10, never the same question twice in a row. */
 function multQ(t){
-  let a; do { a = 1 + rnd(10); } while (a === mode.lastA);
-  mode.lastA = a; mode.q = { a, b:t, ans:a * t }; mode.input = '';
-  $('#mq').innerHTML = `<div class="prob"><span>${a}</span><span class="op">×</span><span class="pw">${t}</span><span class="op">=</span>${ansHTML()}</div><div class="mhint" id="mhint"></div>`;
+  let a, b; do { a = 1 + rnd(10); b = t || 1 + rnd(10); } while (t ? a === mode.lastA : `${a}x${b}` === mode.lastQ);
+  mode.lastA = a; mode.lastQ = `${a}x${b}`; mode.q = { a, b, ans:a * b }; mode.input = '';
+  $('#mq').innerHTML = `<div class="prob"><span>${a}</span><span class="op">×</span><span class="pw">${b}</span><span class="op">=</span>${ansHTML()}</div><div class="mhint" id="mhint"></div>`;
 }
 function startButton(label, go){
   $('#mq').innerHTML = `<button class="big" id="goBtn">${label}</button>`;
@@ -3359,10 +3349,18 @@ function startButton(label, go){
 }
 
 /* ---------------- ghost race ---------------- */
+/* Dec 21 (Jonathan's ask): no times-table pick; random 1-10 questions and one overall best time in S.races.mix.
+   Older saves kept a time per table; the fastest of those becomes the first ghost so nothing is lost. */
 const RACE_N = 10;
-function startRace(t){
-  goMode({ kind:'race', title:'Ghost Race', t, step:0, best:S.races[t] || 0 });
-  screen.innerHTML = `<div class="mode"><div class="mbox"><div class="eyebrow">Ghost Race · ×${t}</div>
+function raceBest(){
+  if (S.races.mix > 0) return S.races.mix;
+  const old = Object.keys(S.races).filter(k => /^\d+$/.test(k) && S.races[k] > 0).map(k => S.races[k]);
+  return old.length ? Math.min(...old) : 0;
+}
+function startRace(){
+  const t = 0;
+  goMode({ kind:'race', title:'Ghost Race', t, step:0, best:raceBest() });
+  screen.innerHTML = `<div class="mode"><div class="mbox"><div class="eyebrow">Ghost Race · Mixed ×</div>
       <p class="mtext">${mode.best ? `Beat your ghost! Its time is ${secs(mode.best)} seconds.` : 'Get 10 right to finish. Your time will make a ghost!'}</p>
       <div class="track">${mode.best ? `<div class="lane ghostl"><div class="goal">🏁</div><div class="tok ghost" id="tokG">${ghostArt()}</div></div>` : ''}
         <div class="lane"><div class="goal">🏁</div><div class="tok" id="tokK">${kingTok()}</div></div></div>
@@ -3394,9 +3392,9 @@ function startRace(t){
 }
 async function endRace(){
   const me = mode; me.over = true; me.onGo = null; clearInterval(me.iv); padLock(true);
-  const ms = Math.round(performance.now() - me.t0), t = me.t;
+  const ms = Math.round(performance.now() - me.t0);
   const first = !me.best, beat = me.best && ms < me.best;
-  if (first || beat) S.races[t] = ms;
+  if (first || beat) S.races.mix = ms;
   const gold = beat ? 15 : 5; S.gold += gold; setGold();
   questHook('race'); save();
   beat || first ? SFX.fanfare() : SFX.win();
@@ -3406,15 +3404,16 @@ async function endRace(){
     <div class="power">${ICON.coin} +${gold} gold</div>`,
     [{ label:'Race again', value:'again' }, { label:'Back to the castle', value:0, cls:'alt' }]);
   if (mode !== me) return;
-  v === 'again' ? startRace(t) : renderCastle();
+  v === 'again' ? startRace() : renderCastle();
 }
 
 /* ---------------- dragon chase ---------------- */
-/* Forgiving on purpose: King Patrick starts 4 steps ahead, the baby dragon takes a step every 8 seconds, and it waits while you fix a miss. */
+/* Forgiving on purpose: King Patrick starts 4 steps ahead, the baby dragon takes a step every 8 seconds, and it waits while you fix a miss.
+   Dec 21 (Jonathan's ask): no times-table pick; every question is a random mix from the 1-10 tables. */
 const CHASE_END = 14, CHASE_START = 4, DRAGON_MS = 8000;
-function startChase(t){
-  goMode({ kind:'chase', title:'Dragon Chase', t, king:CHASE_START, dragon:0, acc:0, rights:0, paused:true });
-  screen.innerHTML = `<div class="mode"><div class="mbox"><div class="eyebrow">Dragon Chase · ×${t}</div>
+function startChase(){
+  goMode({ kind:'chase', title:'Dragon Chase', t:0, king:CHASE_START, dragon:0, acc:0, rights:0, paused:true });
+  screen.innerHTML = `<div class="mode"><div class="mbox"><div class="eyebrow">Dragon Chase · Mixed ×</div>
       <p class="mtext">Each right answer = one step. Get to the castle before the baby dragon tags you!</p>
       <div class="track"><div class="lane chasel"><div class="goal">🏰</div><div class="tok drag" id="tokD">${petSVG('ember')}</div><div class="tok" id="tokK">${kingTok()}</div></div></div>
       <div class="clock" id="clock">The dragon is ${CHASE_START} steps behind you.</div></div>
@@ -3432,7 +3431,7 @@ function startChase(t){
       chaseText();
       if (me.dragon >= me.king) endChase(false);
     }, 100);
-    multQ(t);
+    multQ(me.t);
     me.onGo = v => {
       const q = me.q, ok = v === q.ans;
       if (!me.missed) noteFact(q.a, q.b, ok);
@@ -3466,7 +3465,7 @@ async function endChase(safe){
     <p>You got ${me.rights} right.</p><div class="power">${ICON.coin} +${gold} gold</div>`,
     [{ label:'Play again', value:'again' }, { label:'Back to the castle', value:0, cls:'alt' }]);
   if (mode !== me) return;
-  v === 'again' ? startChase(me.t) : renderCastle();
+  v === 'again' ? startChase() : renderCastle();
 }
 
 /* ---------------- build your castle (area and perimeter) ---------------- */
@@ -3907,7 +3906,7 @@ function actsHTML(){
   return acts.map(([id,e,n,sub,b]) => `<button class="act" data-act="${id}"><span class="em">${e}</span><span class="nm">${n}</span><span class="sub">${sub}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
 }
 function bindActs(){
-  const go = { shop:openShop, quests:openQuests, build:openBuild, race:() => pickTable('race'), chase:() => pickTable('chase'), door:() => openDoor(5), fame:openFame, care:openCare, yard:openYard, book:openBook, candy:() => openCandy(), save:() => saveCodeCard(false) };
+  const go = { shop:openShop, quests:openQuests, build:openBuild, race:() => startRace(), chase:() => startChase(), door:() => openDoor(5), fame:openFame, care:openCare, yard:openYard, book:openBook, candy:() => openCandy(), save:() => saveCodeCard(false) };
   screen.querySelectorAll('[data-act]').forEach(b => b.onclick = () => go[b.dataset.act]());
 }
 
