@@ -389,6 +389,8 @@ h2.sec{font-family:var(--display);font-weight:400;color:var(--gold);font-size:24
 .pic{display:flex;flex-direction:column;gap:4px;font-size:30px;line-height:1.2}
 .emrow{display:block;letter-spacing:2px;word-break:break-all}
 .emrow .gone{opacity:.25}
+.picbtn{border:0;background:var(--royal-soft);color:var(--royal);border-radius:14px;padding:12px 18px;font-weight:900;font-size:18px;background-image:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,0));align-self:flex-start}
+.nopic{font-size:16px;font-weight:900;color:#c2185b;margin:6px 0 2px}
 .quests{list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:6px;text-align:left}
 .qrow{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:8px 10px;font-size:16px}
 .qrow.done{border-color:var(--leaf);background:#ecfbf2}

@@ -3580,26 +3580,120 @@ function miniDoorQ(id){
   return { mini:a, text:`${na} has ${x} ${w(x)}. ${na} ${it.eat ? `eats ${y}` : `gives ${y} to King Patrick`}. How many are left?`, ans:x - y,
     pic:`<span class="emrow dm">${miniIc(a)}${it.e.repeat(x - y)}<span class="gone">${it.e.repeat(y)}</span></span>`, show:'' };
 }
+/* Dec 21 (Jonathan, after Patrick played for an hour): the doors were a little too easy and Patrick stays on them for
+   gold, so every kind of math in the game now shows up behind a door: dice × weapon, a pet's extra damage, healing
+   (add), blocking (take away), castle area and perimeter, coins in tens, groups (times tables), sharing, add and
+   take away. About half are harder ones. Words stay first-grade short. */
+let lastDoorKind = '';
+const pickOf = a => a[rnd(a.length)];
+const dotRows = (n, rows, extra = 0) => `<div class="dots">${Array.from({ length:rows }, () => `<div class="r">${'<i></i>'.repeat(n)}</div>`).join('')}${extra ? `<div class="r">${'<i class="fire"></i>'.repeat(extra)}</div>` : ''}</div>`;
+/* One of Patrick's minis for a story, best one of the right helper type (heal, block, dmg). */
+function doorPal(type, id){
+  const own = minis();
+  if (id && own.includes(id)) return id;
+  const pool = own.filter(x => PETS[x].type === type);
+  return pool.length ? pickOf(pool) : null;
+}
+const PAL_NAME = { heal:'A fairy', block:'A turtle', dmg:'A baby dragon' };
+/* Dec 21 (Jonathan): Patrick loves his minis in the stories, so most doors name one or more of them. */
+const anyPal = () => { const own = minis(); return own.length ? pickOf(own) : null; };
+function somePals(n){
+  const own = minis().slice(), out = [];
+  while (out.length < n && own.length) out.push(own.splice(rnd(own.length), 1)[0]);
+  return out.length === n ? out : null;
+}
+const andList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const palName = (type, id) => id ? PETS[id].name : PAL_NAME[type];
+/* A weapon Patrick has, so the story uses its power. */
+function doorWeapon(hard){
+  const own = WEAPONS.filter(w => S.weapons.includes(w.id) && (!hard || w.mult > 1));
+  return own.length ? pickOf(own) : WEAPONS[1];
+}
+const DOOR_KINDS = {
+  /* easy */
+  mini:   { w:4, hard:0, ok:() => minis().length > 0, q:() => miniDoorQ() },
+  share:  { w:1.5, hard:0, q:() => shareQ(2 + rnd(2), 1 + rnd(4)) },
+  groups: { w:1.5, hard:0, q:() => groupsQ(2 + rnd(2), 1 + rnd(4)) },
+  cats:   { w:1, hard:0, q:() => {
+    const a = 2 + rnd(6), b = 1 + rnd(5), pal = anyPal();
+    return { mini:pal, text:`${pal ? `${PETS[pal].name} sees ${a} cats` : `${a} cats`}. ${b === 1 ? '1 more cat comes' : `${b} more cats come`}. How many cats now?`, ans:a + b,
+      pic:`<span class="emrow dm">${pal ? miniIc(pal) : ''}${'🐱'.repeat(a)}</span><span class="emrow">➕ ${'🐱'.repeat(b)}</span>`, show:'' };
+  } },
+  dragons:{ w:1, hard:0, q:() => {
+    const a = 4 + rnd(6), b = 1 + rnd(a - 2), pal = anyPal();
+    return { mini:pal, text:`${pal ? `${PETS[pal].name} sees ${a} dragons` : `${a} dragons`}. ${b === 1 ? '1 flies away' : `${b} fly away`}. How many are left?`, ans:a - b,
+      pic:`<span class="emrow dm">${pal ? miniIc(pal) : ''}${'🐉'.repeat(a - b)}<span class="gone">${'🐉'.repeat(b)}</span></span>`, show:'' };
+  } },
+  /* harder */
+  share2: { w:1, hard:1, q:() => shareQ(3 + rnd(3), 2 + rnd(4)) },
+  groups2:{ w:1, hard:1, q:() => groupsQ(3 + rnd(4), 2 + rnd(9)) },
+  roll:   { w:1.2, hard:1, q:() => {
+    const wp = doorWeapon(true), n = 2 + rnd(9), m = wp.mult, pal = anyPal();
+    return { mini:pal, text:`${pal ? `${PETS[pal].name} cheers for King Patrick. He` : 'King Patrick'} rolls a ${n}. His ${wp.short} is ×${m}. How much damage?`, ans:n * m,
+      pic:`<span class="emrow dm">${pal ? miniIc(pal) : ''}🎲 ${n} × ${m}</span>${dotRows(n, m)}`, show:'' };
+  } },
+  bonus:  { w:1, hard:1, q:(id) => {
+    const pal = doorPal('dmg', id), wp = doorWeapon(true), m = Math.min(wp.mult, 5), w2 = m === wp.mult ? wp : WEAPONS[m - 1];
+    const n = 1 + rnd(6), b = 1 + rnd(5), nm = palName('dmg', pal);
+    return { mini:pal, text:`King Patrick rolls a ${n}. His ${w2.short} is ×${m}. ${nm} adds ${b} more. How much damage?`, ans:n * m + b,
+      pic:`<span class="emrow dm">${pal ? miniIc(pal) : ''}🎲 ${n} × ${m} ➕ ${b}</span>${dotRows(n, m, b)}`, show:'' };
+  } },
+  heal:   { w:1, hard:1, q:(id) => {
+    const pal = doorPal('heal', id), a = 6 + rnd(10), b = 2 + rnd(8), nm = palName('heal', pal);
+    return { mini:pal, text:`King Patrick has ${a} health. ${nm} heals ${b}. How much health now?`, ans:a + b,
+      pic:`<span class="emrow dm">${'❤️'.repeat(a)}</span><span class="emrow dm">${pal ? miniIc(pal) : ''}➕ ${'💚'.repeat(b)}</span>`, show:'' };
+  } },
+  block:  { w:1, hard:1, q:(id) => {
+    const pal = doorPal('block', id), a = 6 + rnd(10), b = 1 + rnd(Math.min(8, a - 2)), nm = palName('block', pal);
+    return { mini:pal, text:`A goblin hits for ${a}. ${nm} blocks ${b}. How big is the hit now?`, ans:a - b,
+      pic:`<span class="emrow dm">${pal ? miniIc(pal) : ''}${'💥'.repeat(a - b)}<span class="gone">${'💥'.repeat(b)}</span></span>`, show:'' };
+  } },
+  area:   { w:1, hard:1, q:() => {
+    const w = 2 + rnd(4), h = 2 + rnd(3), pal = anyPal();
+    return { mini:pal, text:`${pal ? `${PETS[pal].name} builds a castle room. It` : 'A castle room'} has ${h} rows of tiles. Each row has ${w} tiles. How many tiles?`, ans:w * h, pic:gridSVG(w, h, false, false), show:'' };
+  } },
+  perim:  { w:1, hard:1, q:() => {
+    let w, h; do { w = 1 + rnd(4); h = 1 + rnd(3); } while (w * h === 1);
+    const pal = anyPal();
+    return { mini:pal, text:`A garden is ${w} ${w === 1 ? 'step' : 'steps'} long and ${h} ${h === 1 ? 'step' : 'steps'} wide. ${pal ? PETS[pal].name : 'King Patrick'} walks all the way around it. How many steps?`,
+      ans:2 * (w + h), pic:gridSVG(w, h, true, false), show:'' };
+  } },
+  tens:   { w:1, hard:1, q:() => {
+    const t = 1 + rnd(5), e = rnd(10), pal = anyPal(), who = pal ? PETS[pal].name : 'King Patrick';
+    return { mini:pal, text:`${who} finds ${t} ${t === 1 ? 'bag' : 'bags'} of gold. Each bag has 10 coins.${e ? ` ${who} finds ${e} more ${e === 1 ? 'coin' : 'coins'}.` : ''} How many coins?`,
+      ans:t * 10 + e, pic:`<span class="emrow">${'💰'.repeat(t)}${e ? ' ' + '🪙'.repeat(e) : ''}</span><span class="mtip">Each 💰 has 10 coins.</span>`, show:'' };
+  } },
+};
+function shareQ(g, each){
+  const it = ITEMS[rnd(ITEMS.length)], total = g * each, row = (e, n) => `<span class="emrow">${e.repeat(n)}</span>`, pals = somePals(g);
+  if (pals) return { mini:pals[0], g, text:`${andList(pals.map(x => PETS[x].name))} share ${total} ${it.w}. Each one gets the same. How many ${it.w} for each?`, ans:each,
+    pic:`${row(it.e, total)}<span class="emrow dm">${pals.map(miniIc).join('')}</span>`,
+    show:pals.map(x => `<span class="emrow dm">${miniIc(x)}${it.e.repeat(each)}</span>`).join('') };
+  return { g, text:`${total} ${it.w}. ${g} knights. Each knight gets the same. How many ${it.w} for each knight?`, ans:each,
+    pic:`${row(it.e, total)}${row('🛡️', g)}`,
+    show:Array.from({ length:g }, () => `<span class="emrow">🛡️ ${it.e.repeat(each)}</span>`).join('') };
+}
+function groupsQ(g, each){
+  const it = ITEMS[rnd(ITEMS.length)], pals = somePals(g), nm = each === 1 ? it.one : it.w;
+  if (pals) return { mini:pals[0], g, text:`${andList(pals.map(x => PETS[x].name))} each have ${each} ${nm}. How many ${it.w} in all?`, ans:g * each,
+    pic:pals.map(x => `<span class="emrow dm">${miniIc(x)}${it.e.repeat(each)}</span>`).join(''), show:'' };
+  return { g, text:`${g} knights. Each knight has ${each} ${nm}. How many ${it.w} in all?`, ans:g * each,
+    pic:Array.from({ length:g }, () => `<span class="emrow">🛡️ ${it.e.repeat(each)}</span>`).join(''), show:'' };
+}
 function doorQ(){
-  /* Most doors star one of Patrick's minis once he has some. */
-  if (minis().length && Math.random() < .75) return miniDoorQ();
-  const r = Math.random(), it = ITEMS[rnd(ITEMS.length)];
-  const g = 2 + rnd(2), each = 1 + rnd(4), row = (e, n) => `<span class="emrow">${e.repeat(n)}</span>`;
-  if (r < .5){
-    const total = g * each;
-    return { text:`${total} ${it.w}. ${g} knights. Each knight gets the same. How many ${it.w} for each knight?`, ans:each,
-      pic:`${row(it.e, total)}${row('🛡️', g)}`,
-      show:Array.from({ length:g }, () => `<span class="emrow">🛡️ ${it.e.repeat(each)}</span>`).join('') };
-  }
-  if (r < .7) return { text:`${g} knights. Each knight has ${each} ${each === 1 ? it.one : it.w}. How many ${it.w} in all?`, ans:g * each,
-      pic:Array.from({ length:g }, () => `<span class="emrow">🛡️ ${it.e.repeat(each)}</span>`).join(''), show:'' };
-  if (r < .85){
-    const a = 2 + rnd(6), b = 1 + rnd(5);
-    return { text:`${a} cats. ${b === 1 ? '1 more cat comes' : `${b} more cats come`}. How many cats now?`, ans:a + b, pic:`${row('🐱', a)}<span class="emrow">➕ ${'🐱'.repeat(b)}</span>`, show:'' };
-  }
-  const a = 4 + rnd(6), b = 1 + rnd(a - 2);
-  return { text:`${a} dragons. ${b === 1 ? '1 flies away' : `${b} fly away`}. How many are left?`, ans:a - b,
-    pic:`<span class="emrow">${'🐉'.repeat(a - b)}<span class="gone">${'🐉'.repeat(b)}</span></span>`, show:'' };
+  const kinds = Object.keys(DOOR_KINDS).filter(k => !DOOR_KINDS[k].ok || DOOR_KINDS[k].ok());
+  let k = wpick(kinds.map(x => [x, DOOR_KINDS[x].w]));
+  for (let i = 0; i < 6 && k === lastDoorKind; i++) k = wpick(kinds.map(x => [x, DOOR_KINDS[x].w]));
+  lastDoorKind = k;
+  const q = DOOR_KINDS[k].q();
+  q.kind = k; q.hard = !!DOOR_KINDS[k].hard;
+  return q;
+}
+/* Mini Book "Story with X": half the time a little story, half the time a harder one that fits what X does. */
+function miniStoryQ(id){
+  const p = PETS[id], k = { heal:'heal', block:'block', dmg:'bonus' }[p && p.type];
+  if (k && Math.random() < .5){ const q = DOOR_KINDS[k].q(id); q.kind = k; q.hard = true; q.mini = id; return q; }
+  return miniDoorQ(id);
 }
 function doorSVG(open){ return shade3D(doorFlat(open)); }
 function doorFlat(open){
@@ -3607,16 +3701,33 @@ function doorFlat(open){
     ${open ? `<path d="M20 146 V62 A40 40 0 0 1 100 62 V146Z" fill="#ffe27a"/><circle cx="60" cy="110" r="22" fill="#ffc93c" stroke="#c58f00" stroke-width="4"/><text x="60" y="118" text-anchor="middle" font-size="24">💰</text>`
       : `<path d="M20 146 V62 A40 40 0 0 1 100 62 V146Z" fill="#a0683a" stroke="#5a3a18" stroke-width="3"/><circle cx="86" cy="104" r="5" fill="#ffc93c"/><text x="60" y="98" text-anchor="middle" font-size="44" font-family="Lilita One,sans-serif" fill="#ffc93c">?</text>`}</svg>`;
 }
-function openDoor(gold, mini){ goMode({ kind:'door', title:'Mystery Door', gold:gold || 5, from:mini || null }); mode.q = (mini && miniDoorQ(mini)) || doorQ(); renderDoor(false); }
+function openDoor(gold, mini){ goMode({ kind:'door', title:'Mystery Door', gold:gold || 5, from:mini || null }); mode.q = (mini && miniStoryQ(mini)) || doorQ(); mode.prize = doorPrize(); mode.peek = !mode.prize; renderDoor(false); }
+/* Dec 21 (Jonathan): the picture starts hidden. Solve it without the picture for a bonus, and the bonus changes from
+   door to door so it stays fun: a small, cheap candy, some extra gold, or now and then no bonus (then the picture
+   just shows). */
+function doorPrize(){
+  const r = Math.random();
+  if (r < .45) return { candy:wpick([['lolly', 6], ['berry', 2], ['cookie', 2]]) };
+  if (r < .8) return { gold:2 + rnd(5) };
+  return null;
+}
+const prizeTxt = z => z.candy ? `a ${CANDY[z.candy].e} ${CANDY[z.candy].name}` : `${z.gold} more gold 🪙`;
+function doorPicHTML(q, reveal){
+  if (reveal || mode.peek) return `<div class="pic">${reveal && q.show ? q.show : q.pic}</div>`;
+  return `<button class="picbtn" id="picB">🖼️ Show the picture</button><div class="nopic">No picture? Get ${prizeTxt(mode.prize)}!</div>`;
+}
 function renderDoor(reveal){
   const q = mode.q; mode.input = ''; mode.enter = null;
+  if (reveal) mode.peek = true;
   screen.innerHTML = `<div class="mode"><div class="mbox doortop"><div class="doorart">${doorSVG(false)}</div><div>
-      <div class="eyebrow">Mystery door</div><p class="story1">${q.text}</p>
+      <div class="eyebrow">${q.hard ? '⭐ Tricky door' : 'Mystery door'}</div><p class="story1">${q.text}</p>
       <button class="readbtn" id="readB">🔊 Read it to me</button></div></div>
-    <div class="mbox mplay" id="mplay"><div class="left" id="mq"><div class="pic">${reveal && q.show ? q.show : q.pic}</div>
+    <div class="mbox mplay" id="mplay"><div class="left" id="mq"><div id="dpic">${doorPicHTML(q, reveal)}</div>
       <div class="prob small">Answer <span class="op">=</span>${ansHTML()}</div><div class="mhint" id="mhint">${reveal ? `It is <b>${q.ans}</b>. Type ${q.ans} to open the door.` : ''}</div></div>${padHTML()}</div></div>`;
   bindPad();
-  $('#readB').onclick = () => speak(q.text);
+  $('#readB').onclick = () => speak(q.text.replace(/×/g, ' times '));
+  const pb = $('#picB');
+  if (pb) pb.onclick = () => { mode.peek = true; SFX.key(); $('#dpic').innerHTML = doorPicHTML(q, false); };
   mode.onGo = v => {
     if (v !== q.ans){ gotWrong(); SFX.soft(); return renderDoor(true); }
     gotRight(); doorOpen();
@@ -3625,11 +3736,12 @@ function renderDoor(reveal){
 function doorOpen(){
   const me = mode; me.onGo = null;
   S.doors = (S.doors || 0) + 1; S.gold += me.gold; setGold(); questHook('door');
+  const prize = !me.peek && me.prize; if (prize){ if (prize.candy) addCandy(prize.candy); else { S.gold += prize.gold; setGold(); } }
   /* A mini story: that mini is happy Patrick helped, and gets a little love. */
   const mi = me.q && me.q.mini && S.pets.includes(me.q.mini) ? me.q.mini : null, newHeart = mi ? addLove(mi, 2) : 0;
   save(); SFX.fanfare();
   screen.innerHTML = `<div class="mode"><div class="mbox doortop"><div class="doorart open">${doorSVG(true)}</div><div>
-      <div class="eyebrow">The door opened!</div><h2 class="mh">Treasure!</h2><div class="reward"><div class="coins">${ICON.coin}+${me.gold} gold</div>${mi ? `<div class="dlove">${miniIc(mi)} ${PETS[mi].name} +2 love ❤️</div>` : ''}</div></div></div>
+      <div class="eyebrow">The door opened!</div><h2 class="mh">Treasure!</h2><div class="reward"><div class="coins">${ICON.coin}+${me.gold} gold</div>${prize ? `<div class="dlove">${prize.candy ? `${CANDY[prize.candy].e} +1 ${CANDY[prize.candy].name}` : `🪙 +${prize.gold} more gold`}! No picture needed!</div>` : ''}${mi ? `<div class="dlove">${miniIc(mi)} ${PETS[mi].name} +2 love ❤️</div>` : ''}</div></div></div>
     <div class="mbox mplay locked" id="mplay"><div class="left"><p class="mtext">Want to open another door?</p></div>
       <div class="roller"><button class="big green" id="againB">Another door!</button>${me.from ? `<button class="btn alt" id="bookB">📖 Mini Book</button>` : ''}<button class="btn alt" id="homeB">Back to the castle</button></div></div></div>`;
   mode.enter = () => openDoor(5, me.from);
