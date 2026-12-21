@@ -852,3 +852,23 @@ svg.pm{transform-origin:50% 100%}
 .bkc.shadow svg,.bkbig.shadow svg{filter:brightness(0)!important;opacity:.45;animation:none!important}
 .bkc.shadow.rb svg,.bkbig.shadow.rb svg{filter:brightness(0) drop-shadow(0 0 3px #ff8fc8) drop-shadow(0 0 4px #5bb8ff)!important;opacity:.55}
 .bkclue{font-size:22px;font-weight:900;color:var(--ink)}
+/* Achievements (Dec 21) */
+.achtabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.achtab{border:0;border-radius:999px;padding:10px 16px;min-height:48px;font:inherit;font-weight:900;font-size:16px;background:var(--royal-soft);color:var(--royal);cursor:pointer;display:flex;align-items:center;gap:6px}
+.achtab span{font-size:20px}
+.achtab.on{background:#ffd95e;color:#3a2a00;box-shadow:inset 0 0 0 3px #c58f00}
+.achhead .shopmsg:empty{display:none}
+.achcenter{display:flex;flex-direction:column;align-items:center;text-align:center}
+.achcenter .tricky{width:100%;max-width:460px;text-align:left}
+.achking{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.achnow{width:150px;height:164px;flex:none}
+.achnow svg{width:100%;height:100%;overflow:visible}
+.achph{margin-top:12px}
+.bkc.aset2 .art{width:80px;height:96px}
+.bkc .tag{font-size:12px;font-weight:900;color:var(--muted)}
+.bkc.on{border-color:#c58f00;background:#fff6d6;box-shadow:inset 0 0 0 2px #ffd95e}
+.bkc.on .tag{color:#8a5a00}
+.bkc.part{border-style:dashed;cursor:default}
+.bkc.part .art{opacity:.75}
+div.bkc.shadow{cursor:default}
+.bkc.apc2 .art{width:64px;height:64px;display:flex;align-items:center;justify-content:center}

@@ -53,10 +53,16 @@ const armorHP = () => {
 };
 /* The outfit each part of King Patrick wears: 0 is his royal clothes, 1 to 4 the armor outfits. */
 /* Dec 16: S.wear is picked in the shop: 0 = no armor, 1..S.armor = one whole set he has, missing = all he has. It changes the look only; health stays. */
+/* Dec 21 (Jonathan): in Achievements he can also mix pieces from different sets. S.look = [crown, chest, boots, cape],
+   each an outfit number he owns for that piece (0 = royal clothes). Look only; health still comes from all he owns. */
+const ownsPiece = (o, j) => o === 0 || o <= Math.min(S.armor, ARMOR.length) || (o === S.armor + 1 && o <= ARMOR.length && !!(((S.apc || 0) >> j) & 1));
+const bestLook = () => [0, 1, 2, 3].map(j => Math.min(ARMOR.length, S.armor + (S.armor < ARMOR.length && ((S.apc || 0) >> j) & 1 ? 1 : 0)));
 const kingLook = () => { const w = S.wear;
   if (w === 0) return [0, 0, 0, 0];
   if (w >= 1 && w <= Math.min(S.armor, ARMOR.length)) return [w, w, w, w];
-  return [0, 1, 2, 3].map(j => Math.min(ARMOR.length, S.armor + (S.armor < ARMOR.length && ((S.apc || 0) >> j) & 1 ? 1 : 0))); };
+  const best = bestLook();
+  if (Array.isArray(S.look)) return best.map((b, j) => { const o = S.look[j]; return Number.isInteger(o) && o >= 0 && ownsPiece(o, j) ? o : b; });
+  return best; };
 const armorImg = i => outfitSVG(i + 1);
 const ACCS = [
   { id:'bow',    e:'🎀', name:'Pink Bow',   cost:10 },
@@ -3221,7 +3227,7 @@ function goMode(m){ endMode(); run = null; mode = Object.assign({ input:'', onGo
 /* Dec 16: pick what King Patrick wears: all his armor, no armor, or one whole set he has. */
 const wearHTML = () => {
   const n = Math.min(S.armor, ARMOR.length); if (!n && !S.apc) return '';
-  const w = S.wear, cur = w === 0 ? 0 : (w >= 1 && w <= n) ? w : -1;
+  const w = S.wear, cur = w === 0 ? 0 : (w >= 1 && w <= n) ? w : Array.isArray(S.look) ? null : -1;
   const opts = [[-1, 'All my armor'], [0, 'No armor'], ...Array.from({ length:n }, (_, i) => [i + 1, ARMOR_SHORT[i]])];
   return `<p class="sec-sub">What should King Patrick wear?</p><div class="wearpick">${opts.map(([v, t]) => `<button class="wearb ${v === cur ? 'on' : ''}" data-wear="${v}">${t}</button>`).join('')}</div>`;
 };
@@ -3288,14 +3294,14 @@ function renderShop(msg){
     if (((S.apc || 0) >> j) & 1) return renderShop('You already have it!');
     const cost = partCost(k, j), nm = `${ARMOR_SHORT[k]} ${ARMOR_PARTS[k][j]}`;
     if (S.gold < cost){ SFX.soft(); return renderShop(`You need ${cost - S.gold} more gold.`); }
-    S.gold -= cost; S.apc = (S.apc || 0) | (1 << j); delete S.wear;
+    S.gold -= cost; S.apc = (S.apc || 0) | (1 << j); delete S.wear; delete S.look;
     let m = `You got the ${nm}! King Patrick is wearing it.`;
     if (S.apc === 15){ S.armor = k + 1; S.apc = 0; m = `You have all of the ${ARMOR[k].name}! Look at King Patrick!`; }
     setGold(); save(); SFX.fanfare(); toast(m); renderShop(m);
   });
   screen.querySelectorAll('[data-wear]').forEach(b => b.onclick = () => {
     if (mode) mode.shopY = keep ? keep.scrollTop : 0;
-    const v = +b.dataset.wear; if (v < 0) delete S.wear; else S.wear = v;
+    const v = +b.dataset.wear; delete S.look; if (v < 0) delete S.wear; else S.wear = v;
     save(); const m = v === 0 ? 'King Patrick took off his armor.' : 'Looking good, King Patrick!'; toast(m); renderShop(m);
   });
   screen.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => {
@@ -3307,27 +3313,99 @@ function renderShop(msg){
   });
 }
 
-/* ---------------- hall of fame ---------------- */
-function openFame(){
+/* ---------------- achievements (Jonathan, Dec 21; was the Hall of Fame card) ----------------
+   "call it achievements and separate it into Hall of Fame, best streaks, armor displays, mini display".
+   Armor: see every armor he has and wear any of it, whole sets or mixed pieces. Wearing is look only, so he keeps all his health. */
+const ACH_TABS = [['fame','🏆','Hall of Fame'], ['streak','🔥','Best streaks'], ['armor','🛡️','Armor'], ['minis','🐾','Minis']];
+function openFame(tab){ goMode({ kind:'ach', title:'Achievements', tab:tab || 'fame' }); renderAch(); }
+function renderAch(msg){
+  if (!mode || mode.kind !== 'ach') return;
+  const tab = mode.tab, keep0 = screen.querySelector('.mode'), y = keep0 && mode.lastTab === tab ? keep0.scrollTop : 0;
+  mode.lastTab = tab;
+  const tabs = `<div class="achtabs">${ACH_TABS.map(([id, e, t]) => `<button class="achtab ${id === tab ? 'on' : ''}" data-tab="${id}"><span>${e}</span>${t}</button>`).join('')}</div>`;
+  const body = tab === 'streak' ? achStreaks() : tab === 'armor' ? achArmor() : tab === 'minis' ? achMinis() : achFame();
+  screen.innerHTML = `<div class="mode">
+    <div class="mbox achhead"><div class="eyebrow">King Patrick</div><h2 class="mh">🏆 Achievements</h2>${tabs}
+      <div class="shopmsg" aria-live="polite">${msg || ''}</div></div>
+    ${body}</div>`;
+  const keep = screen.querySelector('.mode'); if (keep && y) keep.scrollTop = y;
+  screen.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.key(); mode.tab = b.dataset.tab; renderAch(); });
+  const wearMsg = m => { save(); SFX.key(); toast(m); renderAch(m); };
+  screen.querySelectorAll('[data-aset]').forEach(b => b.onclick = () => {
+    const v = +b.dataset.aset; delete S.look;
+    if (v < 0) delete S.wear; else S.wear = v;
+    wearMsg(v === 0 ? 'King Patrick took off his armor.' : v < 0 ? 'King Patrick has on his best armor!' : `King Patrick has on the ${ARMOR[v - 1].name}!`);
+  });
+  screen.querySelectorAll('[data-apiece]').forEach(b => b.onclick = () => {
+    const [o, j] = b.dataset.apiece.split(',').map(Number); if (!ownsPiece(o, j)) return;
+    const L = kingLook().slice(); L[j] = o; delete S.wear; S.look = L;
+    wearMsg(o ? `King Patrick has on the ${ARMOR_SHORT[o - 1]} ${ARMOR_PARTS[o - 1][j]}!` : 'Looking good, King Patrick!');
+  });
+  screen.querySelectorAll('[data-amini]').forEach(b => b.onclick = () => achMiniCard(b.dataset.amini));
+}
+function achFame(){
   const rows = [
-    ['🔥','Best streak', `${S.bestStreak || 0} right in a row`],
     ['✅','Right answers', S.right],
     ['⚔️','Monsters beaten', S.beaten || 0],
     ['💥','Critical hits', S.crits],
     ['⚡','Super Strikes', S.supers || 0],
-    ['🐾','Minis found', `${S.pets.length} of ${PET_IDS.length}`],
+    ['🐾','Minis found', `${minis().length} of ${PET_IDS.length}`],
+    ['🛡️','Armor sets', `${Math.min(S.armor, ARMOR.length)} of ${ARMOR.length}`],
     ['🏰','Castle parts', `${Math.min(S.castle, PIECES.length)} of ${PIECES.length}`],
     ['🚪','Doors opened', S.doors || 0],
     ['🐉','Dragon escapes', S.chase.wins || 0],
     ['📜','Rare minis from quests', S.quests || 0],
   ];
+  return `<div class="mbox"><h3 class="bkh">🏆 Hall of Fame</h3>
+    <ul class="tricky fame">${rows.map(([e,n,v]) => `<li><span class="fn">${e} ${n}</span><b>${v}</b></li>`).join('')}</ul></div>`;
+}
+function achStreaks(){
   const rb = raceBest();
-  choice(`<div class="art" style="width:90px;height:90px;font-size:70px;align-items:center">🏆</div><h2>Hall of Fame</h2>
-    <div class="streakbig">🔥 ${S.bestStreak || 0}<small>best streak</small></div>
-    <p>Right now: ${S.streak || 0} in a row</p>
-    <ul class="tricky fame">${rows.map(([e,n,v]) => `<li><span class="fn">${e} ${n}</span><b>${v}</b></li>`).join('')}</ul>
-    ${rb ? `<h3 class="fh">👻 Best race time</h3><ul class="tricky fame"><li><span class="fn">Ghost Race</span><b>${secs(rb)} seconds</b></li></ul>` : ''}`,
-    [{ label:'OK', value:1 }]);
+  const rows = [
+    ['🔥','Best streak', `${S.bestStreak || 0} in a row`],
+    ['➡️','Streak now', `${S.streak || 0} in a row`],
+    ['🐉','Best Dragon Chase', `${(S.chase && S.chase.best) || 0} right`],
+    ['👻','Best Ghost Race', rb ? `${secs(rb)} seconds` : 'Not yet'],
+  ];
+  return `<div class="mbox achcenter"><div class="streakbig">🔥 ${S.bestStreak || 0}<small>best streak</small></div>
+    <p class="mtext">Get them right in a row to make it bigger!</p>
+    <ul class="tricky fame">${rows.map(([e,n,v]) => `<li><span class="fn">${e} ${n}</span><b>${v}</b></li>`).join('')}</ul></div>`;
+}
+function achArmor(){
+  const k = Math.min(S.armor, ARMOR.length), L = kingLook(), w = S.wear;
+  const best = !Array.isArray(S.look) && !(w >= 0 && w <= k);
+  const sets = ARMOR.map((a, i) => {
+    const o = i + 1;
+    if (o <= k){ const on = w === o || (best && L.every(t => t === o));
+      return `<button class="bkc aset2 ${on ? 'on' : ''}" data-aset="${o}"><div class="art">${armorImg(i)}</div><div class="nm">${ARMOR_SHORT[i]}</div><div class="tag">${on ? 'Wearing it!' : 'Wear it'}</div></button>`; }
+    if (o === k + 1) return `<div class="bkc aset2 part"><div class="art">${armorImg(i)}</div><div class="nm">${ARMOR_SHORT[i]}</div><div class="tag">${apcN()} of 4 pieces</div></div>`;
+    return `<div class="bkc aset2 shadow"><div class="art">${armorImg(i)}</div><div class="nm">?</div><div class="tag">In the shop later</div></div>`;
+  }).join('');
+  const parts = ['👑 Crown', '🛡️ Chest', '👢 Boots', '🦸 Cape'].map((t, j) => {
+    const own = [0, ...ARMOR.map((_, i) => i + 1).filter(o => ownsPiece(o, j))];
+    return `<h3 class="bkh achph">${t}</h3><div class="bkgrid">${own.map(o => `<button class="bkc apc2 ${L[j] === o ? 'on' : ''}" data-apiece="${o},${j}">
+      <div class="art">${pieceSVG(o, j)}</div><div class="nm">${o ? ARMOR_SHORT[o - 1] : 'Royal'}</div></button>`).join('')}</div>`;
+  }).join('');
+  return `<div class="mbox achking"><div class="achnow">${kingSVG(bestWeapon())}</div>
+      <div><h3 class="bkh">King Patrick now</h3><p class="mtext">❤️ ${maxHP()} health</p>
+      <p class="mtext">Wear any armor you have. You keep <b>all</b> your health!</p>
+      <div class="wearpick"><button class="wearb ${best ? 'on' : ''}" data-aset="-1">⭐ Best armor</button><button class="wearb ${w === 0 ? 'on' : ''}" data-aset="0">No armor</button></div></div></div>
+    <div class="mbox"><h3 class="bkh">🛡️ My armor<span>${k} of ${ARMOR.length}</span></h3><p class="mtext">Tap a set to wear it.</p><div class="bkgrid">${sets}</div></div>
+    <div class="mbox"><h3 class="bkh">🎨 Mix and match</h3><p class="mtext">Tap a piece to put it on.</p>${parts}</div>`;
+}
+function achMinis(){
+  const own = minis().slice().sort((a, b) => heartsOf(b) - heartsOf(a) || PETS[a].ch - PETS[b].ch);
+  if (!own.length) return `<div class="mbox"><h3 class="bkh">🐾 My minis</h3><p class="mtext">No minis yet. Find them in the chapters!</p></div>`;
+  return `<div class="mbox"><h3 class="bkh">🐾 My minis<span>${own.length} of ${PET_IDS.length}</span></h3><p class="mtext">Tap a mini to visit it.</p>
+    <div class="bkgrid">${own.map(id => `<button class="bkc got ${PETS[id].rainbow ? 'rb' : ''}" data-amini="${id}"><div class="art">${petSVG(id)}</div>
+      <div class="nm">${PETS[id].name}</div>${heartRow(heartsOf(id), 'sm')}</button>`).join('')}</div></div>`;
+}
+async function achMiniCard(id){
+  const p = PETS[id]; if (!p) return;
+  const v = await choice(`<div class="art ${petSize(id)} ${p.rainbow ? 'rainbow' : ''}">${petSVG(id)}</div><h2>${p.name}</h2><p>${p.kind}</p>${heartRow(heartsOf(id))}`,
+    [{ label:'🐾 Visit', value:'visit' }, { label:'Close', value:0, cls:'alt' }]);
+  if (!mode || mode.kind !== 'ach') return;
+  if (v === 'visit'){ openCare(); renderRoom(id); }
 }
 
 /* Dec 15: Jonathan's painted ghost King Patrick races as the ghost. Same box as the king token, facing right like the race. */
@@ -3994,7 +4072,7 @@ async function newsNotice(){
       <li>🐾 When you get it right, your pet blocks a hit.</li>
       <li>📜 Do <b>daily quests</b> to win a rare mini.</li>
       <li>🏰 Build a castle. 👻 Race your ghost. 🐉 Run from a dragon. 🚪 Open mystery doors.</li>
-      <li>🏆 See your best streak in the <b>Hall of Fame</b>.</li>
+      <li>🏆 See your armor, minis and best streak in <b>Achievements</b>.</li>
       <li>💾 Tap <b>Save</b> to get a save code. Type it in to get your stuff back.</li>
     </ul>`, [{ label:'Let’s play!', value:1 }]);
   renderCastle();
@@ -4012,13 +4090,13 @@ function actsHTML(){
     ['chase','🐉','Dragon Chase','Run to the castle!'],
     ['door','🚪','Mystery Door','A story to solve'],
     ['candy','🍬','Candy Bag', `${candyTotal()} cand${candyTotal() === 1 ? 'y' : 'ies'}`],
-    ['fame','🏆','Hall of Fame', `Best streak: ${S.bestStreak || 0}`],
+    ['fame','🏆','Achievements', 'Armor, minis and more'],
     ['save','💾','Save Code','Keep your stuff safe'],
   ];
   return acts.map(([id,e,n,sub,b]) => `<button class="act" data-act="${id}"><span class="em">${e}</span><span class="nm">${n}</span><span class="sub">${sub}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
 }
 function bindActs(){
-  const go = { shop:openShop, quests:openQuests, build:openBuild, race:() => startRace(), chase:() => startChase(), door:() => openDoor(5), fame:openFame, care:openCare, yard:openYard, book:openBook, candy:() => openCandy(), save:() => saveCodeCard(false) };
+  const go = { shop:openShop, quests:openQuests, build:openBuild, race:() => startRace(), chase:() => startChase(), door:() => openDoor(5), fame:() => openFame(), care:openCare, yard:openYard, book:openBook, candy:() => openCandy(), save:() => saveCodeCard(false) };
   screen.querySelectorAll('[data-act]').forEach(b => b.onclick = () => go[b.dataset.act]());
 }
 
