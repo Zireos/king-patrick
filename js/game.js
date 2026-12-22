@@ -3056,6 +3056,70 @@ function redeemMini(m){
   S.seenIntro = true; save();
   return { ok:true, got: pets.map(id => `${PETS[id].name} the ${PETS[id].kind.toLowerCase()}`), pets, ch:m.ch };
 }
+/* Mini name codes (Jonathan, Dec 22: "Yes, add name codes"). "give gus", "Gus", "give prism" or "gve prizm" gives that
+   one mini, trail friends too. A kind works as well: "give mushroom" gives the first mushroom mini not owned yet
+   (Nub, then Cap, then Spot), "give owl" an owl, and so on. Capitals, spaces and small misspellings don't matter.
+   Only used when the code has no numbers, so save codes and "give lvl 3 1" codes work as before. Can be used again and again. */
+const NAME_FILLER = new Set(['give','giv','gve','giev','gimme','gib','geve','me','the','a','an','my','mini','minis','mimi','meeni',
+  'pet','pets','please','pls','plz','pleas','i','want','wanna','get','can','have','unlock','code','new','and','called','named']);
+function editDist(a, b){
+  const d = Array.from({ length:a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++){
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+const nameTol = w => w.length <= 2 ? 0 : w.length <= 5 ? 1 : 2;
+const nameKey = s => s.toLowerCase().replace(/[^a-z]/g, '');
+const nameWords = id => (PETS[id].name + ' ' + PETS[id].kind).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+/* Returns null when it isn't a name code, or { ids, exact } with the minis it could mean, best first. */
+function parseNameCode(raw){
+  const r = String(raw || '').toLowerCase();
+  if (/[0-9]/.test(r)) return null;
+  const w = (r.match(/[a-z]+/g) || []).filter(x => !NAME_FILLER.has(x));
+  if (!w.length || w.join('').length > 30) return null;
+  const q = w.join('');
+  /* 1. The mini's own name ("professor hoot", "hoot", "bun bun"). */
+  const nameHits = tol => PET_IDS.filter(id => {
+    const keys = [nameKey(PETS[id].name), ...PETS[id].name.toLowerCase().split(/[^a-z]+/).filter(x => x.length > 2)];
+    return keys.some(k => editDist(q, k) <= tol);
+  });
+  const exact = nameHits(0);
+  if (exact.length) return { ids: exact, exact:true };
+  /* 2. Every word matches the mini's name or kind ("mushroom", "baby goat", "gus the goat"). */
+  const wordHits = fuzzy => PET_IDS.filter(id => { const nw = nameWords(id);
+    return w.every(x => nw.some(y => fuzzy ? editDist(x, y) <= nameTol(x) : (x === y || x === y + 's'))); });
+  const kinds = wordHits(false);
+  if (kinds.length) return { ids: kinds };
+  /* 3. A small misspelling of a name ("prizm", "guss"). */
+  const near = nameHits(nameTol(q));
+  if (near.length){
+    const best = Math.min(...near.map(id => editDist(q, nameKey(PETS[id].name))));
+    const top = near.filter(id => editDist(q, nameKey(PETS[id].name)) === best);
+    return { ids: top, exact: top.length === 1, ask: top.length > 1 };
+  }
+  const fk = wordHits(true);
+  if (fk.length) return { ids: fk };
+  return null;
+}
+const nameList = ids => { const n = ids.map(id => PETS[id].name); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
+function redeemName(m){
+  const ids = m.ids;
+  if (m.ask) return { msg:`Did you mean ${m.ids.map(id => PETS[id].name).join(' or ')}? Type give and the name.` };
+  const left = ids.filter(id => !S.pets.includes(id));
+  if (!left.length){
+    return { msg: ids.length === 1 ? `You already have ${PETS[ids[0]].name}! Visit ${PETS[ids[0]].name} in Mini Care.` : `You already have ${nameList(ids)}!` };
+  }
+  const id = left[0];
+  S.pets.push(id); S.seenIntro = true; save();
+  const others = left.slice(1);
+  const note = others.length && others.length <= 6
+    ? `More like this: ${nameList(others)}. Type give ${PETS[others[0]].name.toLowerCase()} to get ${PETS[others[0]].name}.` : '';
+  return { ok:true, got:[`${PETS[id].name} the ${PETS[id].kind.toLowerCase()}`], pets:[id], ch:PETS[id].ch, note };
+}
 function redeem(raw){
   const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!code) return { msg:'Type a code first.' };
@@ -3065,6 +3129,8 @@ function redeem(raw){
   if (!c){
     const m = parseMiniCode(raw);
     if (m) return redeemMini(m);
+    const nm = parseNameCode(raw);
+    if (nm) return redeemName(nm);
     return { msg:'Hmm, that code isn’t right. Try again.' };
   }
   if (S.codes.includes(h)) return { msg:'You already used that code!' };
@@ -3083,7 +3149,7 @@ function redeem(raw){
   return { ok:true, got };
 }
 function openCodes(){
-  openModal(`<div class="art" style="width:90px;height:90px">${ICON.key}</div><h2>Secret code</h2><p>Got a code from the royal advisor? Type it here.</p>
+  openModal(`<div class="art" style="width:90px;height:90px">${ICON.key}</div><h2>Secret code</h2><p>Got a code from the royal advisor? Type it here.</p><p style="font-size:15px">Want a mini? Type give and its name, like give gus.</p>
     <input class="codein" id="codeIn" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Secret code">
     <div class="codemsg" id="codeMsg" aria-live="polite"></div>
     <div class="btns"><button class="btn" id="codeGo">Use code</button><button class="btn alt" id="codeClose">Close</button></div>`, () => {
@@ -3095,7 +3161,7 @@ function openCodes(){
       const petTiles = ids => `<div class="pickgrid">${ids.map(id => `<div class="tile"><div class="art ${petSize(id)} ${PETS[id].rainbow ? 'rainbow' : ''}">${petSVG(id)}</div><div class="nm">${PETS[id].name}${lvTag(id)}</div><div class="sub">Chapter ${PETS[id].ch} · ${powerText(id)}</div></div>`).join('')}</div>`;
       const body = r.pets
         ? (r.pets.length
-            ? `<h2>${r.pets.length > 1 ? `${r.pets.length} new minis!` : 'A new mini!'}</h2>${petTiles(r.pets)}`
+            ? `<h2>${r.pets.length > 1 ? `${r.pets.length} new minis!` : 'A new mini!'}</h2>${petTiles(r.pets)}${r.note ? `<p>${r.note}</p>` : ''}`
             : `<h2>You have them all!</h2><p>You already have every Chapter ${r.ch} mini.</p>`)
         : `<h2>${r.got.length ? 'You got:' : 'Nothing new this time'}</h2>
         ${r.got.length ? `<ul class="tricky">${r.got.map(g => `<li>${g}</li>`).join('')}</ul>` : '<p>You already had everything in that code.</p>'}`;
